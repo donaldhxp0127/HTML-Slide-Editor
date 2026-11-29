@@ -100,6 +100,18 @@ After adding files, refresh the editor, select a deck from the dropdown, and cli
 - **Export PDF / PPTX:** export the current page order, including unsaved visual edits, as a 16:9 PDF or PowerPoint `.pptx`. PDF uses a 2560 × 1440 image per page to preserve appearance; its text is rasterized. PPTX exports browser-measured native text boxes, independent pictures and basic shapes. Inline text styles are retained and wrapped paragraphs are split into editable line boxes to preserve positioning. Background gradients, shadows and decorative surfaces may be images with editable text on top; SVG, transformed groups, clipped containers and other complex effects may be rasterized as a whole. Fonts and text metrics can differ in PowerPoint. Exports include speaker notes in PPTX when available. Generation runs locally (native WebKit capture for macOS PDF; DOM-to-PowerPoint conversion and bundled canvas capture for PPTX), has progress/cancellation, and never overwrites your HTML. External images must allow CORS access.
 - **Present:** open the saved deck in a new tab. Save edits before presenting.
 
+## Choose an export format
+
+| What you need | Format | What to expect |
+| --- | --- | --- |
+| Continue editing in Slide Studio or keep an editable source backup | HTML | Preserves the HTML structure and applied edits. Keep any resources that are still linked separately. |
+| Send a fixed visual copy for viewing or printing | PDF | Each page is an image; text is not selectable and individual objects cannot be edited. |
+| Let someone edit text, images and basic shapes in PowerPoint | PPTX | These elements remain editable where supported; complex effects may be images, and fonts or line breaks can differ. |
+
+Keep an HTML copy even when delivering PDF or PPTX. Slide Studio imports HTML decks; it cannot reopen a PDF or PPTX as an editable slide deck.
+
+Before sharing, apply or revert pending source edits, export the chosen format, and open the downloaded file in its intended viewer to check page order, fonts and images. Export includes current canvas edits but does not save them back to the original file or browser draft. For HTML that still references separate files, include those files with the same relative paths; remote URLs still require connectivity.
+
 ## Keyboard and modifier quick reference
 
 Use `Cmd` on macOS and `Ctrl` on Windows/Linux for the shortcuts below. For element operations, click an element on the canvas first. Arrow keys, Delete/Backspace, and grouping shortcuts do not act on the selection while you are typing in text, the source panel, or a property field.
