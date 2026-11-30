@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import tempfile
 import threading
 import unittest
@@ -95,6 +96,26 @@ class LocalServerTest(unittest.TestCase):
                     'path': name, 'version': loaded['version'], 'html': 'stale'})
                 self.assertEqual(status, 409)
                 self.assertEqual(file.read_text(), edited)
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX file permissions required')
+    def test_save_preserves_original_file_permissions(self):
+        for mode in [0o600, 0o640, 0o750]:
+            with self.subTest(mode=oct(mode)):
+                name = f'slides/permissions-{mode:o}.html'
+                file = self.write(name)
+                file.chmod(mode)
+                original = file.read_bytes()
+                edited = '<section class="slide">Permissions preserved</section>'
+                status, saved = self.request('/api/save', {
+                    'path': name, 'version': server.digest(original), 'html': edited,
+                })
+                self.assertEqual(status, 200)
+                self.assertEqual(file.read_text(), edited)
+                self.assertEqual(stat.S_IMODE(file.stat().st_mode), mode)
+                backup = server.ROOT / saved['backup']
+                self.assertEqual(backup.read_bytes(), original)
+                self.assertEqual(stat.S_IMODE(backup.stat().st_mode), mode)
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
 
     def test_invalid_save_content_does_not_create_backups(self):

@@ -31,7 +31,12 @@ class Handler(SimpleHTTPRequestHandler):
             data=req['html'].encode('utf-8')
             backup=ROOT/'.slide-editor-backups'/datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')/p.relative_to(ROOT)
             backup.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(p,backup)
-            tmp=p.with_name(p.name+'.editor-tmp'); tmp.write_bytes(data); tmp.replace(p)
+            tmp=p.with_name(p.name+'.editor-tmp')
+            with tmp.open('wb') as output:
+                # Preserve permissions before writing content to the replacement file.
+                shutil.copymode(p,tmp)
+                output.write(data)
+            tmp.replace(p)
             self.reply({'version':digest(data),'backup':str(backup.relative_to(ROOT))})
         except Exception as e: self.reply({'error':str(e)},400)
 if __name__=='__main__':
