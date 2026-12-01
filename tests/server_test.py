@@ -98,6 +98,43 @@ class LocalServerTest(unittest.TestCase):
                 self.assertEqual(file.read_text(), edited)
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
 
+    def test_external_edits_require_reload_before_saving(self):
+        name = 'slides/external-edit.html'
+        file = self.write(name)
+        status, loaded = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        original_stat = file.stat()
+        external = '<section class="slide">External</section>'
+        # Content changes must be detected even if size and mtime are unchanged.
+        file.write_text(external, encoding='utf-8')
+        os.utime(file, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+        self.assertEqual(file.stat().st_size, original_stat.st_size)
+        self.assertEqual(file.stat().st_mtime_ns, original_stat.st_mtime_ns)
+        edited = '<section class="slide">Merged edits</section>'
+        status, rejected = self.request('/api/save', {
+            'path': name, 'version': loaded['version'], 'html': edited,
+        })
+        self.assertEqual(status, 409)
+        self.assertIn('原文件已被外部修改', rejected['error'])
+        self.assertEqual(file.read_text(encoding='utf-8'), external)
+        self.assertFalse((server.ROOT / '.slide-editor-backups').exists())
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
+        status, reloaded = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        self.assertEqual(reloaded['html'], external)
+        self.assertNotEqual(reloaded['version'], loaded['version'])
+        status, saved = self.request('/api/save', {
+            'path': name, 'version': reloaded['version'], 'html': edited,
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(file.read_text(encoding='utf-8'), edited)
+        self.assertEqual((server.ROOT / saved['backup']).read_bytes(), external.encode('utf-8'))
+        status, reopened = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened, {'html': edited, 'version': saved['version']})
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
     @unittest.skipUnless(os.name == 'posix', 'POSIX file permissions required')
     def test_save_preserves_original_file_permissions(self):
         for mode in [0o600, 0o640, 0o750]:
