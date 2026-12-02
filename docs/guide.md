@@ -156,6 +156,19 @@ For the online editor, use **Import HTML / folder** to select the complete deck 
 
 Remote resources still require a network connection. If an image appears on the canvas but is missing from a PDF or PPTX export, check whether its server allows CORS access, or replace it with a local image and import the complete folder again.
 
+### Importing, adding an image, or saving reports a size limit
+
+These limits apply at different stages:
+
+| When it happens | What to do |
+| --- | --- |
+| Folder import exceeds the displayed 50 MB total limit | Every selected file counts, including unused images, exports and backups. Prepare a separate folder containing the deck and its referenced resources, keep their relative paths, and import that folder. Keep the originals intact. |
+| Import reports that the resulting HTML is too large | Embedded resources can make the HTML larger than the source files. Resize or compress large images in a copy of the deck, then import again. Removing unrelated files alone will not shrink resources embedded in the HTML. |
+| Adding or replacing an image exceeds the displayed 8 MB limit | Resize or compress that image before selecting it again. Renaming the file does not reduce its size. |
+| Saving a file through the Python local server reports that the file is too large | The 20 MB limit applies to the whole save request, including its JSON encoding, so an HTML file just under 20 MB may still exceed it. Resolve pending source edits and export HTML to preserve the current work before reducing embedded images. |
+
+Passing the import limit does not guarantee that the same document fits the local server's save limit. **Save in browser** uses browser storage instead of that Python endpoint; keep an exported HTML backup of important work.
+
 ### Saving reports that the original file was modified externally
 
 In the local browser edition, this means another program changed the file after you opened it. The same warning can appear in the online editor when another tab saves a newer version of the browser draft.
@@ -202,7 +215,7 @@ For the Chinese troubleshooting instructions, see the [中文常见问题](guide
 
 - PPTX supports native text, pictures and basic shapes, but does not turn SVG/chart artwork into native editable chart data. Complex effects can remain images, and wrapped text uses one box per displayed line. PDF text is not selectable. Free-form image crop boxes and arbitrary rotation controls are not available. Image cropping currently applies a symmetric percentage inset.
 - Grouping converts the affected container to explicit positions; undo restores its previous layout. Complex transformed/rotated layouts may require source adjustments.
-- The editor accepts save requests up to 20 MB. Embedded images increase HTML size. Large documents use a simpler diff, and undo history is capped to limit memory usage.
+- The Python local server accepts save request bodies up to 20 MB, including JSON encoding overhead. Embedded images increase HTML size. Large documents use a simpler diff, and undo history is capped to limit memory usage.
 - Original scripts are disabled in the editing canvas and restored on save/export. Script-generated content, dynamic charts, and custom interactions are not supported in the canvas. Static images and SVG can be displayed.
 - External CSS files are loaded but cannot be edited through the inspector; element changes are stored in the HTML.
 - Only HTML files under the project folder can be opened through the editor API.
