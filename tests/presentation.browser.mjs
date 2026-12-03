@@ -268,6 +268,59 @@ test('Browser editing, import and presentation', async t => {
         }
       } finally { await context.close(); }
     });
+    await t.test('responsive images retain candidates and render after standalone HTML export', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'slide-studio-srcset-'));
+      const context = await browser.newContext({deviceScaleFactor:2});
+      try {
+        await mkdir(path.join(directory, 'assets'));
+        const data = [];
+        for (const [name, size, color] of [['small', 100, 'red'], ['large', 200, 'blue']]) {
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%" fill="${color}"/></svg>`;
+          await writeFile(path.join(directory, `assets/${name}.svg`), svg);
+          data.push('data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
+        }
+        await writeFile(path.join(directory, 'index.html'), `<!doctype html><html><body><section class="slide"><h1>Responsive image fixture</h1>
+          <picture><source id="density" srcset="assets/small.svg 1x, assets/large.svg 2x"><img id="picture" src="assets/small.svg" width="100" height="100"></picture>
+          <img id="widths" src="assets/small.svg" srcset="assets/small.svg 100w, assets/large.svg 200w" sizes="100px" width="100" height="100">
+          </section></body></html>`);
+        const page = await context.newPage();
+        await page.goto(`http://127.0.0.1:${server.address().port}/web/`);
+        const frame = page.frameLocator('#canvas');
+        await frame.locator('.slide').first().waitFor();
+        await page.locator('#openFolder').click();
+        await page.locator('#directoryFiles').setInputFiles(directory);
+        for (const stage of ['folder import', 'standalone reimport']) {
+          await page.locator('#importDialog').waitFor({state:'hidden'});
+          await frame.getByText('Responsive image fixture', {exact:true}).waitFor();
+          assert.equal(await frame.locator('#density').getAttribute('srcset'), `${data[0]} 1x, ${data[1]} 2x`, stage);
+          assert.equal(await frame.locator('#widths').getAttribute('srcset'), `${data[0]} 100w, ${data[1]} 200w`, stage);
+          assert.equal(await frame.locator('#widths').getAttribute('sizes'), '100px', stage);
+          for (const id of ['picture', 'widths']) {
+            assert.equal(await frame.locator(`#${id}`).getAttribute('src'), data[0], stage);
+            const rendered = await frame.locator(`#${id}`).evaluate(async image => {
+              await image.decode();
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 1;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(image, 0, 0, 1, 1);
+              return {source:image.currentSrc, pixel:[...ctx.getImageData(0,0,1,1).data]};
+            });
+            assert.equal(rendered.source, data[1], `${stage}: ${id} should select the high-resolution candidate`);
+            assert.deepEqual(rendered.pixel, [0,0,255,255], `${stage}: ${id} should render blue`);
+          }
+          if (stage === 'folder import') {
+            const downloadPromise = page.waitForEvent('download');
+            await page.locator('#export').click();
+            const buffer = await readFile(await (await downloadPromise).path());
+            await page.locator('#openFolder').click();
+            await page.locator('#htmlFiles').setInputFiles({name:'responsive-export.html', mimeType:'text/html', buffer});
+          }
+        }
+      } finally {
+        await context.close();
+        await rm(directory, {recursive:true,force:true});
+      }
+    });
     await t.test('SVG images in URL-special folders survive import and standalone HTML export', async () => {
       const directory = await mkdtemp(path.join(tmpdir(), 'slide-studio-svg-'));
       const context = await browser.newContext();
