@@ -5,6 +5,9 @@ import json, hashlib, datetime, shutil
 ROOT = Path(__file__).resolve().parent.parent
 HTML_EXTENSIONS = ('.html', '.htm')
 def digest(data): return hashlib.sha256(data).hexdigest()
+def valid_deck_path(p):
+    # Call with a resolved path so discovery and load/save agree on symlinks.
+    return p.is_relative_to(ROOT) and p.suffix.lower() in HTML_EXTENSIONS and 'slide-editor' not in p.relative_to(ROOT).parts
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs): super().__init__(*args,directory=str(ROOT),**kwargs)
     def reply(self,data,status=200):
@@ -12,7 +15,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         if self.path=='/api/decks':
-            decks=[str(p.relative_to(ROOT)) for p in ROOT.rglob('*') if p.suffix.lower() in HTML_EXTENSIONS and p.is_file() and not any(part in ('slide-editor', '.slide-editor-backups', 'dist', 'web-dist', 'node_modules', '.git') or part.endswith('.app') for part in p.relative_to(ROOT).parts)]
+            decks=[str(p.relative_to(ROOT)) for p in ROOT.rglob('*') if p.suffix.lower() in HTML_EXTENSIONS and p.is_file() and valid_deck_path(p.resolve()) and not any(part in ('slide-editor', '.slide-editor-backups', 'dist', 'web-dist', 'node_modules', '.git') or part.endswith('.app') for part in p.relative_to(ROOT).parts)]
             return self.reply(sorted(decks,key=lambda name:(name.casefold(),name)))
         if self.path=='/': self.path='/slide-editor/index.html'
         super().do_GET()
@@ -22,7 +25,7 @@ class Handler(SimpleHTTPRequestHandler):
             size=int(self.headers.get('Content-Length',0))
             if size>20000000: raise ValueError('文件过大')
             req=json.loads(self.rfile.read(size)); p=(ROOT/req['path']).resolve()
-            if not p.is_relative_to(ROOT) or p.suffix.lower() not in HTML_EXTENSIONS or 'slide-editor' in p.relative_to(ROOT).parts: raise ValueError('无效路径')
+            if not valid_deck_path(p): raise ValueError('无效路径')
             raw=p.read_bytes()
             if self.path=='/api/load': return self.reply({'html':raw.decode('utf-8'),'version':digest(raw)})
             if self.path!='/api/save': return self.reply({'error':'不存在'},404)

@@ -65,6 +65,31 @@ class LocalServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(set(result), set(decks))
 
+    def test_discovery_omits_symlinks_that_cannot_be_opened(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outside = Path(directory).resolve() / 'outside.html'
+            outside.write_text('<section class="slide">Outside</section>')
+            local = self.write('slides/original.HTM')
+            targets = {
+                'allowed.html': local,
+                'outside.html': outside,
+                'internal.html': self.write('slide-editor/internal.html'),
+                'not-html.html': self.write('slides/notes.txt'),
+                'broken.html': server.ROOT / 'missing.html',
+            }
+            for name, target in targets.items():
+                try:
+                    (server.ROOT / name).symlink_to(target)
+                except (OSError, NotImplementedError) as error:
+                    self.skipTest('Symbolic links unavailable: ' + str(error))
+            status, decks = self.request('/api/decks')
+            self.assertEqual(status, 200)
+            self.assertEqual(set(decks), {'allowed.html', 'slides/original.HTM'})
+            for name in decks:
+                status, loaded = self.request('/api/load', {'path': name})
+                self.assertEqual(status, 200)
+                self.assertEqual(loaded['html'], local.read_text(encoding='utf-8'))
+
     def test_discovery_sorts_relative_paths_ignoring_case(self):
         for name in ['z-deck/index.html', 'slides/zebra.htm', 'slides/Beta.HTML',
                      'slides/alpha.html', 'A-deck/slides.HTM']:
