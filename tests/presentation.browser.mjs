@@ -200,6 +200,59 @@ test('Browser editing, import and presentation', async t => {
         assert.equal(await savedSlides.count(), 6, 'only the confirmed, non-stale save persists');
       } finally { await context.close(); }
     });
+    await t.test('failed imports preserve unsaved work and allow a corrected retry', async () => {
+      const context = await browser.newContext();
+      try {
+        const url = `http://127.0.0.1:${server.address().port}/web/`;
+        const page = await context.newPage();
+        await page.goto(url);
+        const frame = page.frameLocator('#canvas');
+        await frame.locator('.slide').first().waitFor();
+        await page.locator('#duplicate').click();
+        await frame.locator('.slide').nth(5).waitFor({state:'attached'});
+        await page.locator('#sourceToggle').click();
+        const source = page.locator('#source');
+        const draft = (await source.inputValue()) + '\n<!-- Unsaved source draft -->';
+        await source.fill(draft);
+        const selected = await page.locator('#decks').inputValue();
+        const options = await page.locator('#decks option').evaluateAll(items => items.map(item => item.value));
+        const canvas = await frame.locator('.slide').allTextContents();
+        async function choose(html) {
+          const confirm = page.waitForEvent('dialog').then(async dialog => {
+            const message = dialog.message();
+            await dialog.accept();
+            return message;
+          });
+          await page.locator('#htmlFiles').setInputFiles({name:'retry.html', mimeType:'text/html', buffer:Buffer.from(html)});
+          assert.match(await confirm, /未保存的修改/);
+        }
+        await page.locator('#openFolder').click();
+        for (const [html, error] of [
+          ['<html><body><p>Not a slide deck</p></body></html>', '需要 .slide'],
+          ['<html><body><section class="slide"><img src="missing.png"></section></body></html>', 'missing.png'],
+        ]) {
+          await choose(html);
+          await page.locator('#importStatus').filter({hasText:error}).waitFor();
+          assert.equal(await page.locator('#importDialog').isVisible(), true);
+          assert.equal(await page.locator('#decks').inputValue(), selected);
+          assert.deepEqual(await page.locator('#decks option').evaluateAll(items => items.map(item => item.value)), options);
+          assert.deepEqual(await frame.locator('.slide').allTextContents(), canvas);
+          assert.equal(await source.inputValue(), draft);
+        }
+        // A fresh tab must see neither failed imports nor the unsaved canvas edits.
+        const reopened = await context.newPage();
+        await reopened.goto(url);
+        await reopened.frameLocator('#canvas').locator('.slide').first().waitFor();
+        assert.equal(await reopened.frameLocator('#canvas').locator('.slide').count(), 5);
+        assert.deepEqual(await reopened.locator('#decks option').evaluateAll(items => items.map(item => item.value)), options);
+        await choose('<!doctype html><html><body><section class="slide"><h1>Corrected import</h1></section></body></html>');
+        await page.locator('#importDialog').waitFor({state:'hidden'});
+        await frame.getByText('Corrected import', {exact:true}).waitFor();
+        assert.equal(await frame.locator('.slide').count(), 1);
+        assert.equal(await page.locator('#decks').inputValue(), '@import/retry.html');
+        assert.equal(await page.locator('#importStatus').textContent(), '');
+      } finally { await context.close(); }
+    });
     await t.test('form controls do not undo or redo visual edits', async () => {
       const context = await browser.newContext();
       try {
