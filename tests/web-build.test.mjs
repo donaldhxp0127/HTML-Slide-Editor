@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFile, readdir, stat} from 'node:fs/promises';
+import {access, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -20,6 +21,36 @@ test('static deploy ships only the editor, vendored libraries and public tutoria
   for (const match of html.matchAll(/(?:src|href)="(\/slide-editor\/[^"#]+)"/g)) {
     assert.ok((await stat(path.join(root,'web-dist',match[1].split('?')[0]))).isFile(),match[1]);
   }
+});
+
+test('rebuilding removes stale deploy files without changing private source files', async()=>{
+  const fixture=await mkdtemp(path.join(tmpdir(),'slide-studio-build-'));
+  try {
+    await mkdir(path.join(fixture,'scripts'));
+    await mkdir(path.join(fixture,'examples/landing-page'),{recursive:true});
+    await cp(path.join(root,'scripts/build-web.mjs'),path.join(fixture,'scripts/build-web.mjs'));
+    await cp(path.join(root,'slide-editor'),path.join(fixture,'slide-editor'),{recursive:true});
+    await cp(path.join(root,'examples/landing-page/LICENSE'),path.join(fixture,'examples/landing-page/LICENSE'));
+    const privateFiles=['personal/deck.html','.slide-editor-backups/previous/deck.html','slide-editor/private.html'];
+    const staleFiles=['old-deck.html','slide-editor/obsolete.js','slide-editor/vendor/obsolete.js'];
+    for (const name of [...privateFiles,...staleFiles.map(name=>'web-dist/'+name)]) {
+      const file=path.join(fixture,name);
+      await mkdir(path.dirname(file),{recursive:true});
+      await writeFile(file,'Private fixture: '+name);
+    }
+    const localHTML=await readFile(path.join(fixture,'slide-editor/index.html'),'utf8');
+    execFileSync(process.execPath,['scripts/build-web.mjs'],{cwd:fixture});
+    for (const name of privateFiles) {
+      assert.equal(await readFile(path.join(fixture,name),'utf8'),'Private fixture: '+name);
+    }
+    for (const name of [...privateFiles,...staleFiles]) {
+      await assert.rejects(access(path.join(fixture,'web-dist',name)),{code:'ENOENT'},name);
+    }
+    assert.equal(await readFile(path.join(fixture,'slide-editor/index.html'),'utf8'),localHTML);
+    const deployed=await readFile(path.join(fixture,'web-dist/index.html'),'utf8');
+    assert.match(deployed,/name="slide-studio-mode" content="web"/);
+    assert.equal(await readFile(path.join(fixture,'web-dist/slide-editor/index.html'),'utf8'),deployed);
+  } finally { await rm(fixture,{recursive:true,force:true}); }
 });
 
 test('offline tutorial has five lessons, embedded images and the complete upstream license', async()=>{
