@@ -150,6 +150,16 @@ The source panel includes HTML syntax coloring, and its selection highlight stay
 
 ## Troubleshooting
 
+### An element cannot be edited, or disappeared after Hide
+
+Select the affected slide first, then find the element in **Layers**. Click its row without holding a modifier key to work on that element alone; hidden elements can still be selected from this list.
+
+- **Locked:** a lock icon can mean that the element itself or a containing group is locked. Select the locked element or container and click **Lock / Unlock**. If a child remains locked, use **Select parent ↑** or select its container in Layers and check the parent lock; toggling only the child does not unlock its ancestor.
+- **Hidden:** select the hidden element (marked `◌`) and click **Hide / Show**. If its container was hidden, restore that container instead. Unlock the affected element and its locked ancestors before changing visibility.
+- **Just made the change:** the toolbar's **Undo** button can reverse a hide or lock action while it remains in the current undo history.
+
+Hiding does not delete the element. Its hidden state is retained when saving or exporting HTML, so show it again before exporting or presenting if you want it visible. If your own CSS hides the element, check that CSS or the source panel; **Hide / Show** does not remove rules from external stylesheets.
+
 ### Images or styles are missing after import
 
 For the online editor, use **Import HTML / folder** to select the complete deck folder when the HTML references separate stylesheets, images, or fonts. Keep the original directory structure. For the local browser edition, keep the deck and its resources together inside the repository. Moving only the HTML can break relative paths.
