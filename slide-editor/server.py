@@ -1,7 +1,7 @@
 """Run python3 slide-editor/server.py, then open http://127.0.0.1:8765."""
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-import json, hashlib, datetime, shutil
+import json, hashlib, datetime, shutil, tempfile
 ROOT = Path(__file__).resolve().parent.parent
 HTML_EXTENSIONS = ('.html', '.htm')
 def digest(data): return hashlib.sha256(data).hexdigest()
@@ -34,12 +34,17 @@ class Handler(SimpleHTTPRequestHandler):
             data=req['html'].encode('utf-8')
             backup=ROOT/'.slide-editor-backups'/datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')/p.relative_to(ROOT)
             backup.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(p,backup)
-            tmp=p.with_name(p.name+'.editor-tmp')
-            with tmp.open('wb') as output:
-                # Preserve permissions before writing content to the replacement file.
-                shutil.copymode(p,tmp)
-                output.write(data)
-            tmp.replace(p)
+            tmp=None
+            try:
+                # Own a unique file in the same directory for atomic replacement.
+                with tempfile.NamedTemporaryFile(dir=p.parent,prefix='.slide-editor-',suffix='.editor-tmp',delete=False) as output:
+                    tmp=Path(output.name)
+                    # Preserve permissions before writing content to the replacement file.
+                    shutil.copymode(p,tmp)
+                    output.write(data)
+                tmp.replace(p)
+            finally:
+                if tmp is not None: tmp.unlink(missing_ok=True)
             self.reply({'version':digest(data),'backup':str(backup.relative_to(ROOT))})
         except Exception as e: self.reply({'error':str(e)},400)
 if __name__=='__main__':

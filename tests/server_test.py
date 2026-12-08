@@ -8,6 +8,7 @@ import stat
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 
 spec = importlib.util.spec_from_file_location(
@@ -179,6 +180,44 @@ class LocalServerTest(unittest.TestCase):
                 self.assertEqual(backup.read_bytes(), original)
                 self.assertEqual(stat.S_IMODE(backup.stat().st_mode), mode)
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
+    def test_failed_save_cleans_temporary_file_and_can_retry(self):
+        name = 'slides/save-failure.html'
+        file = self.write(name)
+        original = file.read_bytes()
+        request = {'path': name, 'version': server.digest(original),
+                   'html': '<section class="slide">Retried edit</section>'}
+        for target, method in [(server.shutil, 'copymode'), (Path, 'replace')]:
+            with self.subTest(failure=method):
+                with mock.patch.object(target, method, side_effect=OSError('Simulated save failure')):
+                    status, rejected = self.request('/api/save', request)
+                self.assertEqual(status, 400)
+                self.assertIn('Simulated save failure', rejected['error'])
+                self.assertEqual(file.read_bytes(), original)
+                self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+        backups = list((server.ROOT / '.slide-editor-backups').rglob(file.name))
+        self.assertEqual(len(backups), 2)
+        for backup in backups:
+            self.assertEqual(backup.read_bytes(), original)
+        status, saved = self.request('/api/save', request)
+        self.assertEqual(status, 200)
+        self.assertEqual(file.read_text(encoding='utf-8'), request['html'])
+        self.assertEqual((server.ROOT / saved['backup']).read_bytes(), original)
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
+    def test_save_does_not_overwrite_an_existing_temporary_file(self):
+        name = 'slides/deck.html'
+        file = self.write(name)
+        existing = file.with_name(file.name + '.editor-tmp')
+        existing.write_bytes(b'Unrelated existing file')
+        status, _ = self.request('/api/save', {
+            'path': name, 'version': server.digest(file.read_bytes()),
+            'html': '<section class="slide">Saved edit</section>',
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(file.read_text(encoding='utf-8'), '<section class="slide">Saved edit</section>')
+        self.assertEqual(existing.read_bytes(), b'Unrelated existing file')
+        self.assertEqual(list(server.ROOT.rglob('*.editor-tmp')), [existing])
 
     def test_invalid_save_content_does_not_create_backups(self):
         name = 'slides/deck.html'
