@@ -38,11 +38,11 @@ class LocalServerTest(unittest.TestCase):
         server.ROOT = self.original_root
         self.directory.cleanup()
 
-    def request(self, endpoint, body=None, headers=None):
+    def request(self, endpoint, body=None, headers=None, *, ensure_ascii=True):
         connection = http.client.HTTPConnection(*self.httpd.server_address, timeout=5)
         try:
             connection.request('GET' if body is None else 'POST', endpoint,
-                               body=None if body is None else json.dumps(body),
+                               body=None if body is None else json.dumps(body, ensure_ascii=ensure_ascii).encode('utf-8'),
                                headers={'Content-Type': 'application/json', **(headers or {})})
             response = connection.getresponse()
             return response.status, json.loads(response.read())
@@ -122,6 +122,32 @@ class LocalServerTest(unittest.TestCase):
                     'path': name, 'version': loaded['version'], 'html': 'stale'})
                 self.assertEqual(status, 409)
                 self.assertEqual(file.read_text(), edited)
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
+    def test_unicode_paths_and_content_survive_load_save_and_backup(self):
+        name = '课件 #1 100%/日本語 & résumé.HTM'
+        original = '<section class="slide"><h1>你好・こんにちは・café 🌏</h1></section>\n'
+        edited = '<section class="slide"><h1>修改済み 🚀</h1><p>第二行：résumé &amp; notes</p></section>\n'
+        file = self.write(name, original)
+        status, decks = self.request('/api/decks')
+        self.assertEqual(status, 200)
+        self.assertEqual(decks, [name])
+        # Match browser fetch: send multibyte UTF-8, not JSON's ASCII escapes.
+        status, loaded = self.request('/api/load', {'path': name}, ensure_ascii=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(loaded['html'], original)
+        status, saved = self.request('/api/save', {
+            'path': name, 'version': loaded['version'], 'html': edited,
+        }, ensure_ascii=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(file.read_bytes(), edited.encode('utf-8'))
+        backup = server.ROOT / saved['backup']
+        self.assertEqual(backup.parts[-2:], Path(name).parts)
+        self.assertEqual(backup.read_bytes(), original.encode('utf-8'))
+        status, reopened = self.request('/api/load', {'path': name}, ensure_ascii=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened, {'html': edited, 'version': saved['version']})
+        self.assertNotEqual(reopened['version'], loaded['version'])
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
 
     def test_external_edits_require_reload_before_saving(self):
