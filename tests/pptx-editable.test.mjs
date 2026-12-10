@@ -21,7 +21,7 @@ function fixture(){
   const hidden=element('P',rect(0,0,100,30),{display:'none'},[text('Do not export')]);
   const svg=element('SVG',rect(800,100,96,96));
   const root=element('SECTION',rect(0,0,1280,720),{backgroundColor:'rgb(255, 255, 255)'},[paragraph,hidden,svg]);
-  return {root};
+  return {root,element};
 }
 test('DOM export retains styled inline text once, opacity, positions and independent fallback objects',async()=>{
   const calls=[];const {root}=fixture();const objects=await exporter.collect(root,{rasterize:async(el,mode)=>{calls.push([el.tagName,mode]);return 'data:image/png;base64,AA==';}});
@@ -39,6 +39,29 @@ test('written PPTX contains native text runs, rounded rectangles and separately 
   assert.match(xml,/<a:t>Editable 中文 日本語<\/a:t>/);assert.match(xml,/<a:rPr[^>]*sz="2400"[^>]*b="1"/);
   assert.match(xml,/<p:txBody><a:bodyPr wrap="none"/);assert.match(xml,/<a:prstGeom prst="roundRect"/);assert.equal((xml.match(/<p:pic>/g)||[]).length,1);
   assert.match(await zip.file('ppt/notesSlides/notesSlide1.xml').async('string'),/Speaker note/);
+});
+test('written PPTX preserves negative, equal and positive layer order',async()=>{
+  const {root,element}=fixture();
+  // Overlapping shapes make back-to-front order visible in the resulting deck.
+  const layers=[
+    ['rgb(0, 0, 255)','3'],
+    ['rgb(255, 0, 0)','-2'],
+    ['rgb(0, 255, 0)','auto'],
+    ['rgb(255, 255, 0)','0'],
+  ].map(([backgroundColor,zIndex])=>element('DIV',rect(100,100,200,200),{
+    position:'absolute',backgroundColor,zIndex,
+  }));
+  root.children=root.childNodes=layers;
+  for(const layer of layers)layer.parentElement=root;
+  const objects=await exporter.collect(root,{rasterize(){throw Error('Simple layers must remain editable');}});
+  const pptx=new context.PptxGenJS();pptx.layout='LAYOUT_WIDE';
+  exporter.addObjects(pptx.addSlide(),objects,pptx);
+  const zip=await context.JSZip.loadAsync(await pptx.write({outputType:'uint8array'}));
+  const xml=await zip.file('ppt/slides/slide1.xml').async('string');
+  const shapes=[...xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)].map(match=>match[0]);
+  const fills=shapes.map(shape=>shape.match(/<a:solidFill><a:srgbClr val="([A-F0-9]+)"/)[1]);
+  assert.deepEqual(fills,['FFFFFF','FF0000','00FF00','FFFF00','0000FF']);
+  assert.equal((xml.match(/<p:pic>/g)||[]).length,0);
 });
 test('cancel interrupts collection before rendering any element',async()=>{
   const {root}=fixture();await assert.rejects(()=>exporter.collect(root,{check(){throw Error('EXPORT_CANCELLED');},rasterize(){throw Error('must not render');}}),/EXPORT_CANCELLED/);
