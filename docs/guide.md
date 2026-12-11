@@ -150,6 +150,17 @@ The source panel includes HTML syntax coloring, and its selection highlight stay
 
 ## Troubleshooting
 
+### A local deck is missing from the dropdown
+
+For the Python local browser edition, check the following before refreshing:
+
+1. Put the deck inside the repository that contains the running `slide-editor/server.py`, for example `my-slides/index.html` beside the `slide-editor/` folder. Files elsewhere on your computer are not discovered. Copy the complete deck folder with its resources to preserve relative paths.
+2. Check the actual file extension: `.html` and `.htm` are supported regardless of case; a file ending in `.html.txt` is not.
+3. Keep decks out of excluded directories: `slide-editor`, `.slide-editor-backups`, `dist`, `web-dist`, `node_modules`, `.git`, and directories ending in `.app`. Use a separate deck folder under the repository root.
+4. If the file is a symbolic link, its resolved target must also be an HTML file inside the project and outside `slide-editor`. Broken links and links to external files are omitted.
+
+Preserve any unsaved work before refreshing, then choose the deck and click **Open**. Appearing in the list does not guarantee slide compatibility: the HTML still needs `.slide` containers. In the hosted web edition, use **Import HTML / folder** instead; its dropdown does not scan your computer.
+
 ### An element cannot be edited, or disappeared after Hide
 
 Select the affected slide first, then find the element in **Layers**. Click its row without holding a modifier key to work on that element alone; hidden elements can still be selected from this list.
