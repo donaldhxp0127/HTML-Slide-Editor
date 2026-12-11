@@ -138,6 +138,25 @@ test('CSS imports reject direct and indirect cycles with the offending path', as
   }
 });
 
+test('shared CSS dependencies retain each media scope and declaration order', async () => {
+  // Screen and print styles may both import a common base without forming a cycle.
+  const css = await importInlineStyle('@import "styles/screen.css" screen;\n@import "styles/print.css" print;', {
+    'styles/screen.css': '@import "shared/base.css";\nh1 { color: blue; }',
+    'styles/print.css': '@import "shared/base.css";\nh1 { color: black; }',
+    'styles/shared/base.css': 'h1 { color: gray; font-size: 24px; }',
+  });
+  assert.equal(css, [
+    '@media screen {',
+    'h1 { color: gray; font-size: 24px; }',
+    'h1 { color: blue; }',
+    '}',
+    '@media print {',
+    'h1 { color: gray; font-size: 24px; }',
+    'h1 { color: black; }',
+    '}',
+  ].join('\n'));
+});
+
 test('missing nested stylesheets report the resolved path', async () => {
   await assert.rejects(
     () => importInlineStyle('@import "styles/theme.css";', {'styles/theme.css': '@import url(missing.css);'}),
