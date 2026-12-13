@@ -231,6 +231,34 @@ class LocalServerTest(unittest.TestCase):
         self.assertEqual((server.ROOT / saved['backup']).read_bytes(), original)
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
 
+    def test_backup_directory_failure_preserves_original_and_allows_retry(self):
+        name = 'slides/backup-failure.html'
+        file = self.write(name)
+        original = file.read_bytes()
+        status, loaded = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        # A regular file blocks backup directory creation on every platform.
+        blocker = server.ROOT / '.slide-editor-backups'
+        blocker.write_bytes(b'Existing file must not be changed')
+        request = {'path': name, 'version': loaded['version'],
+                   'html': '<section class="slide">Saved after retry</section>'}
+        status, rejected = self.request('/api/save', request)
+        self.assertEqual(status, 400)
+        self.assertIn('error', rejected)
+        self.assertEqual(file.read_bytes(), original)
+        self.assertEqual(blocker.read_bytes(), b'Existing file must not be changed')
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+        status, reopened = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened, loaded)
+
+        blocker.unlink()
+        status, saved = self.request('/api/save', request)
+        self.assertEqual(status, 200)
+        self.assertEqual(file.read_text(encoding='utf-8'), request['html'])
+        self.assertEqual((server.ROOT / saved['backup']).read_bytes(), original)
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
     def test_save_does_not_overwrite_an_existing_temporary_file(self):
         name = 'slides/deck.html'
         file = self.write(name)
