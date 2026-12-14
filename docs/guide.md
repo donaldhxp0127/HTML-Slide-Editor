@@ -200,6 +200,17 @@ In the local browser edition, this means another program changed the file after 
 
 Before each successful local file save, the server backs up the previous file under `.slide-editor-backups/`, grouped by timestamp and the original relative path. Check that folder when you need an older local version.
 
+### Local saving reports a backup or file-permission error
+
+The Python local browser edition must back up the original HTML before replacing it. If creating the backup fails, the original file is left unchanged and the save is not complete.
+
+1. Keep the editor open. Resolve pending source edits and **Export HTML** to preserve your current work before refreshing or reopening the deck.
+2. Check the path shown in the error. The repository's `.slide-editor-backups` must be a writable directory. If a regular file has that name, preserve it under another name or location so the server can create the directory; do not delete existing backups.
+3. Check that the account running Python can write to the backup location and the deck's parent directory, and that the disk has free space. Saving creates a temporary file beside the deck before replacing the original, so access to the HTML file alone is not enough.
+4. Once the problem is resolved, retry **Save file** and confirm the diff. There is no need to reopen the deck first if the original has not changed. If a conflict warning appears, follow the external-modification steps above.
+
+A backup folder can remain after a failed save; its existence alone does not prove that the edited HTML was saved. These checks apply to the Python server, not the online editor's **Save in browser** storage.
+
 ### Restore an older local HTML file from a backup
 
 For the Python local browser edition, each backup contains the HTML **before** that save. The timestamp names the save that created the backup, not the time the old content was originally written.
