@@ -233,6 +233,49 @@ test('CSS string literals containing resource syntax stay unchanged', async t =>
   }
 });
 
+test('font imports infer MIME types and reuse files across URL queries and fragments', async () => {
+  const style = {textContent: '@import "styles/fonts.css";'};
+  class DOMParser {
+    parseFromString() {
+      return {
+        querySelector: () => ({}),
+        querySelectorAll: selector => selector === 'style' ? [style] : [],
+        documentElement: {outerHTML: '<html></html>'},
+      };
+    }
+  }
+  const reads = [];
+  class FileReader {
+    readAsDataURL(blob) {
+      reads.push(blob.type);
+      blob.arrayBuffer().then(bytes => {
+        this.result = `data:${blob.type};base64,${Buffer.from(bytes).toString('base64')}`;
+        this.onload();
+      }, error => this.onerror(error));
+    }
+  }
+  // File pickers may leave font MIME types empty. Use binary bytes so encoding
+  // mistakes cannot be hidden by a text-only fixture.
+  const bytes = new Uint8Array([0, 128, 255, 65]);
+  const font = name => Object.assign(new Blob([bytes]), {name});
+  const files = [
+    {name: 'index.html', size: 1, text: async () => '<section class="slide"></section>'},
+    {name: 'styles/fonts.css', size: 300, text: async () => [
+      '@font-face { font-family: Deck; src: url("../fonts/Deck%20Regular.WOFF2?v=1#regular") format("woff2"); }',
+      '@font-face { font-family: DeckCopy; src: url("../fonts/Deck%20Regular.WOFF2?v=2#copy"); }',
+      '@font-face { font-family: Fallback; src: url("../fonts/fallback.ttf") format("truetype"); }',
+    ].join('\n')},
+    font('fonts/Deck Regular.WOFF2'), font('fonts/fallback.ttf'),
+  ];
+  await importer({DOMParser, FileReader, Blob, URL, crypto: webcrypto})(files);
+  assert.equal(style.textContent, [
+    '@font-face { font-family: Deck; src: url("data:font/woff2;base64,AID/QQ==#regular") format("woff2"); }',
+    '@font-face { font-family: DeckCopy; src: url("data:font/woff2;base64,AID/QQ==#copy"); }',
+    '@font-face { font-family: Fallback; src: url("data:font/ttf;base64,AID/QQ==") format("truetype"); }',
+  ].join('\n'));
+  assert.deepEqual(reads.sort(), ['font/ttf', 'font/woff2']);
+});
+
 test('video import embeds both the local source and poster', async () => {
   // A focused DOM fixture isolates attribute rewriting from browser parsing.
   const attributes = new Map([['src', 'clip.mp4'], ['poster', 'cover.png']]);
