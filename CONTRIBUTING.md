@@ -11,7 +11,15 @@ git diff --check
 
 The test suite covers HTML import validation and file selection, editable PowerPoint output, the static deployment asset allowlist, and the offline tutorial and its translations. Import validation tests use a small parser stub; they do not replace testing import and rendering in a real browser.
 
-For changes to the Python local server, also run `python3 -m unittest discover -s tests -p 'server_test.py'`. These standard-library tests use temporary deck files and a loopback server on an available port. They check `.html`/`.htm` discovery regardless of case, loading, saving, backups, save conflicts, and rejection of unsupported or editor-internal files. Boundary tests also verify that absolute paths, parent-directory traversal, and symbolic links cannot load or overwrite files outside the project or bypass the editor-file restriction; rejected requests must leave the files unchanged and create no backups or temporary saves.
+To run both the JavaScript suite and the Python local-server suite in one command:
+
+```sh
+npm run test:all
+```
+
+This requires Node.js and `python3` (Python 3.9 or newer), with no npm or pip packages to install. It stops if either suite fails. Browser tests remain a separate check because they require Playwright and Chromium; `test:all` does not run them.
+
+For changes to the Python local server, also run `npm run test:server` (or use `npm run test:all` above). Without npm, the equivalent command is `python3 -m unittest discover -s tests -p 'server_test.py'`. These standard-library tests use temporary deck files and a loopback server on an available port. They check `.html`/`.htm` discovery regardless of case, loading, saving, backups, save conflicts, and rejection of unsupported or editor-internal files. Boundary tests also verify that absolute paths, parent-directory traversal, and symbolic links cannot load or overwrite files outside the project or bypass the editor-file restriction; rejected requests must leave the files unchanged and create no backups or temporary saves.
 
 Origin-header tests exercise both load and save: absent headers and the allowed local origins succeed; other sites, opaque (`null`) origins, different ports/schemes, and lookalike hostnames are rejected without changing files or creating backups or temporary saves.
 
