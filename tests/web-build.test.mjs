@@ -53,6 +53,23 @@ test('rebuilding removes stale deploy files without changing private source file
   } finally { await rm(fixture,{recursive:true,force:true}); }
 });
 
+test('offline tutorial matches the current source and generator', async()=>{
+  const fixture=await mkdtemp(path.join(tmpdir(),'slide-studio-tutorial-'));
+  try {
+    await mkdir(path.join(fixture,'scripts'));
+    await mkdir(path.join(fixture,'slide-editor'));
+    await mkdir(path.join(fixture,'examples'));
+    await cp(path.join(root,'scripts/build-tutorial.mjs'),path.join(fixture,'scripts/build-tutorial.mjs'));
+    await cp(path.join(root,'examples/landing-page'),path.join(fixture,'examples/landing-page'),{recursive:true});
+    // Generate outside the checkout so this check cannot silently repair stale output.
+    execFileSync(process.execPath,['scripts/build-tutorial.mjs'],{cwd:fixture});
+    const generated=await readFile(path.join(fixture,'slide-editor/tutorial.html'));
+    const committed=await readFile(path.join(root,'slide-editor/tutorial.html'));
+    assert.ok(generated.equals(committed),
+      'Offline tutorial is out of date. Run node scripts/build-tutorial.mjs and include slide-editor/tutorial.html in the change.');
+  } finally { await rm(fixture,{recursive:true,force:true}); }
+});
+
 test('offline tutorial has five lessons, embedded images and the complete upstream license', async()=>{
   const html=await readFile(path.join(root,'slide-editor/tutorial.html'),'utf8');
   assert.equal([...html.matchAll(/<section class="slide[" ]/g)].length,5);

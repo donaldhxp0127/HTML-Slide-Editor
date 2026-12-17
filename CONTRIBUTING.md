@@ -59,6 +59,8 @@ npm test
 
 Include the generated `slide-editor/tutorial.html` in the same change as the tutorial source. The generator embeds local JPEG images and the upstream MIT notice. Keep `examples/landing-page/LICENSE` intact. Rebuild the web edition after regeneration if you are previewing it there.
 
+`npm test` regenerates the tutorial in a temporary directory and compares it with the checked-in file. If the offline tutorial is reported as out of date, run the generation command above and review the resulting diff. The test does not update the checked-in file for you.
+
 ## Prepare a focused contribution
 
 Describe the problem, what changed, and which checks you ran. For a visual change, include reproduction steps and before/after screenshots when useful. Check `git status --short` and the diff before committing so personal decks, exports, and unrelated work are not included.
