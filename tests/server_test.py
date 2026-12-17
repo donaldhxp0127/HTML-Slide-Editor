@@ -364,6 +364,43 @@ class LocalServerTest(unittest.TestCase):
             self.assertTrue(relative.startswith('..'))
             self.assert_file_access_rejected(relative, outside)
 
+    def test_save_through_symlink_preserves_link_and_shares_conflict_detection(self):
+        name = 'slides/original.html'
+        target = self.write(name)
+        original = target.read_bytes()
+        alias = server.ROOT / 'shortcut.html'
+        try:
+            alias.symlink_to(name)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('Symbolic links unavailable: ' + str(error))
+        status, loaded = self.request('/api/load', {'path': alias.name})
+        self.assertEqual(status, 200)
+        self.assertEqual(loaded['html'].encode('utf-8'), original)
+        edited = '<section class="slide">Saved through shortcut</section>'
+        status, saved = self.request('/api/save', {
+            'path': alias.name, 'version': loaded['version'], 'html': edited,
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(alias.is_symlink())
+        self.assertEqual(os.readlink(alias), name)
+        self.assertEqual(target.read_text(encoding='utf-8'), edited)
+        backup = server.ROOT / saved['backup']
+        self.assertEqual(backup.parts[-2:], ('slides', 'original.html'))
+        self.assertEqual(backup.read_bytes(), original)
+        for path in [name, alias.name]:
+            with self.subTest(path=path):
+                status, reopened = self.request('/api/load', {'path': path})
+                self.assertEqual(status, 200)
+                self.assertEqual(reopened, {'html': edited, 'version': saved['version']})
+                status, _ = self.request('/api/save', {
+                    'path': path, 'version': loaded['version'], 'html': 'Stale edit',
+                })
+                self.assertEqual(status, 409)
+        self.assertTrue(alias.is_symlink())
+        self.assertEqual(target.read_text(encoding='utf-8'), edited)
+        self.assertEqual(list((server.ROOT / '.slide-editor-backups').rglob('*.html')), [backup])
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
     def test_symlinks_cannot_bypass_file_access_boundaries(self):
         with tempfile.TemporaryDirectory() as directory:
             outside = Path(directory).resolve() / 'private.html'
