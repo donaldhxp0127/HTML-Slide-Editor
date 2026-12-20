@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {access, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -21,6 +21,27 @@ test('static deploy ships only the editor, vendored libraries and public tutoria
   for (const match of html.matchAll(/(?:src|href)="(\/slide-editor\/[^"#]+)"/g)) {
     assert.ok((await stat(path.join(root,'web-dist',match[1].split('?')[0]))).isFile(),match[1]);
   }
+});
+
+test('missing mode marker fails the web build without deleting existing output', async()=>{
+  const fixture=await mkdtemp(path.join(tmpdir(),'slide-studio-mode-'));
+  try {
+    await mkdir(path.join(fixture,'scripts'));
+    await mkdir(path.join(fixture,'examples/landing-page'),{recursive:true});
+    await mkdir(path.join(fixture,'web-dist'));
+    await cp(path.join(root,'scripts/build-web.mjs'),path.join(fixture,'scripts/build-web.mjs'));
+    await cp(path.join(root,'slide-editor'),path.join(fixture,'slide-editor'),{recursive:true});
+    await cp(path.join(root,'examples/landing-page/LICENSE'),path.join(fixture,'examples/landing-page/LICENSE'));
+    const sourceFile=path.join(fixture,'slide-editor/index.html');
+    const html=(await readFile(sourceFile,'utf8')).replace('<meta name="slide-studio-mode" content="local">','');
+    await writeFile(sourceFile,html);
+    await writeFile(path.join(fixture,'web-dist/index.html'),'Previous successful build');
+    const result=spawnSync(process.execPath,['scripts/build-web.mjs'],{cwd:fixture,encoding:'utf8'});
+    assert.equal(result.status,1,'A missing mode marker must not produce a successful deployment');
+    assert.match(result.stderr,/Missing local mode marker in slide-editor\/index\.html/);
+    assert.equal(await readFile(path.join(fixture,'web-dist/index.html'),'utf8'),'Previous successful build');
+    assert.equal(await readFile(sourceFile,'utf8'),html);
+  } finally { await rm(fixture,{recursive:true,force:true}); }
 });
 
 test('rebuilding removes stale deploy files without changing private source files', async()=>{
