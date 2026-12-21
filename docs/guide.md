@@ -171,6 +171,16 @@ Select the affected slide first, then find the element in **Layers**. Click its 
 
 Hiding does not delete the element. Its hidden state is retained when saving or exporting HTML, so show it again before exporting or presenting if you want it visible. If your own CSS hides the element, check that CSS or the source panel; **Hide / Show** does not remove rules from external stylesheets.
 
+### Folder import opens the wrong page or reports missing `.slide` containers
+
+The online editor imports one HTML document from the selected folder. It prefers `index.html` or `index.htm` at that folder's root (case-insensitive); otherwise it selects the first HTML file after sorting relative paths by name. It does not combine multiple HTML files into one presentation. If the chosen file has no `.slide` containers, import stops rather than trying the next file.
+
+1. Check whether a general website homepage or an older export is being selected instead of your deck.
+2. Prepare a separate copy containing the intended HTML and its required CSS, images and fonts. Keep their relative directory structure, including resources referenced by nested stylesheets. Move unrelated HTML files out of this import copy; keep the originals intact.
+3. Import that folder again. For a self-contained deck with no separate local resources, select just its HTML file instead.
+
+Renaming a normal webpage to `index.html` does not make it a slide deck: the chosen document still needs `.slide` containers. The Python local browser edition uses the file dropdown and **Open** to choose a specific deck instead.
+
 ### Images or styles are missing after import
 
 For the online editor, use **Import HTML / folder** to select the complete deck folder when the HTML references separate stylesheets, images, or fonts. Keep the original directory structure. For the local browser edition, keep the deck and its resources together inside the repository. Moving only the HTML can break relative paths.
