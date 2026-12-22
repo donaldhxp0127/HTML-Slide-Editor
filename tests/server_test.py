@@ -124,6 +124,33 @@ class LocalServerTest(unittest.TestCase):
                 self.assertEqual(file.read_text(), edited)
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
 
+    def test_consecutive_saves_retain_each_previous_revision(self):
+        name = 'slides/revisions.html'
+        revisions = [f'<section class="slide">Revision {i}</section>' for i in range(4)]
+        file = self.write(name, revisions[0])
+        status, loaded = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        version = loaded['version']
+        backups = []
+        for index, edited in enumerate(revisions[1:], start=1):
+            status, saved = self.request('/api/save', {
+                'path': name, 'version': version, 'html': edited,
+            })
+            self.assertEqual(status, 200)
+            self.assertNotEqual(saved['version'], version)
+            backup = server.ROOT / saved['backup']
+            self.assertNotIn(backup, backups, 'Each save must keep a separate backup')
+            backups.append(backup)
+            self.assertEqual(file.read_text(encoding='utf-8'), edited)
+            # Recheck older backups too: later saves must not overwrite them.
+            self.assertEqual([p.read_text(encoding='utf-8') for p in backups], revisions[:index])
+            version = saved['version']
+        status, reopened = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened, {'html': revisions[-1], 'version': version})
+        self.assertEqual(set((server.ROOT / '.slide-editor-backups').rglob('*.html')), set(backups))
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
     def test_unicode_paths_and_content_survive_load_save_and_backup(self):
         name = '课件 #1 100%/日本語 & résumé.HTM'
         original = '<section class="slide"><h1>你好・こんにちは・café 🌏</h1></section>\n'
