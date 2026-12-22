@@ -50,6 +50,40 @@ test('a selection totaling exactly 50 MiB reaches HTML parsing', async () => {
   assert.deepEqual(parsed, [['<section class="slide"></section>', 'text/html']]);
 });
 
+test('serialized HTML respects the 30 MiB output limit including the doctype', async t => {
+  const outputLimit = 30 * 1024 * 1024;
+  const doctype = '<!doctype html>\n';
+  const opening = '<html><body><section class="slide">';
+  const closing = '</section></body></html>';
+  for (const extra of [0, 1]) {
+    await t.test(extra ? 'one byte above the limit' : 'exactly at the limit', async () => {
+      // Model the final serialized DOM independently of the small input file.
+      // ASCII padding makes the character and byte counts identical here.
+      const serialized = opening + ' '.repeat(outputLimit + extra - doctype.length - opening.length - closing.length) + closing;
+      class DOMParser {
+        parseFromString() {
+          return {
+            querySelector: () => ({}),
+            querySelectorAll: () => [],
+            documentElement: {outerHTML: serialized},
+          };
+        }
+      }
+      const file = {name: 'deck.html', size: 40, text: async () => '<section class="slide"></section>'};
+      const run = () => importer({DOMParser, crypto: webcrypto})([file]);
+      if (extra) {
+        await assert.rejects(run, /导入后的 HTML 过大，请减少图片大小/);
+      } else {
+        const result = await run();
+        assert.equal(result.path, '@import/deck.html');
+        assert.equal(result.html.length, outputLimit);
+        assert.ok(result.html.startsWith(doctype + opening));
+        assert.ok(result.html.endsWith(closing));
+      }
+    });
+  }
+});
+
 test('ordinary HTML without slide containers is rejected', async () => {
   class DOMParser {
     parseFromString() {
