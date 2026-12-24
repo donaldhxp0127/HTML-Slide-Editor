@@ -155,7 +155,7 @@ The source panel includes HTML syntax coloring, and its selection highlight stay
 These steps apply to the Python local browser edition:
 
 1. From the repository root, run `python3 slide-editor/server.py` and keep that terminal open. Visit **http://127.0.0.1:8765/** on the same computer using HTTP. Opening `slide-editor/index.html` directly does not start the file service.
-2. If you used the macOS `.command` launcher, it opens the browser before starting Python. Refresh once the server has started. If the page still cannot connect, read the terminal error; the printed editor URL alone does not mean startup succeeded.
+2. If you used the macOS `.command` launcher, it opens the browser before starting Python. Refresh once the server prints the editor URL after binding its port. If the page still cannot connect, check the terminal for errors and confirm that the server is still running.
 3. If the terminal reports `Address already in use`, another process holds port 8765. If it is an editor you already started, reuse its browser page. To switch to a different checkout, preserve unsaved edits, stop the old server with `Ctrl+C` in its terminal, then start the intended checkout. Its file list comes from that checkout's repository.
 4. If Python is missing or the script path cannot be found, check that Python 3.9 or newer is available and that the terminal is in the repository root. Restarting the server alone does not save unsaved browser edits.
 

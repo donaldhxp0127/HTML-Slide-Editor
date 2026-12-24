@@ -1,20 +1,50 @@
 """Local-server regression tests; only Python's standard library is required."""
 import http.client
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
+import runpy
 import stat
 import tempfile
 import threading
 import unittest
 from unittest import mock
+from contextlib import redirect_stdout
 
 
 spec = importlib.util.spec_from_file_location(
     'slide_server', Path(__file__).resolve().parents[1] / 'slide-editor/server.py')
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
+
+
+class ServerStartupTest(unittest.TestCase):
+    def test_successful_start_announces_url_and_closes_server_on_interrupt(self):
+        output = io.StringIO()
+        httpd = mock.MagicMock()
+        httpd.__enter__.return_value = httpd
+        def interrupt():
+            self.assertIn('http://127.0.0.1:8765', output.getvalue())
+            raise KeyboardInterrupt
+        httpd.serve_forever.side_effect = interrupt
+        with mock.patch('http.server.ThreadingHTTPServer', return_value=httpd) as factory:
+            with redirect_stdout(output):
+                with self.assertRaises(KeyboardInterrupt):
+                    runpy.run_path(server.__file__, run_name='__main__')
+        self.assertEqual(factory.call_args.args[0], ('127.0.0.1', 8765))
+        httpd.serve_forever.assert_called_once_with()
+        httpd.__exit__.assert_called_once()
+        self.assertIs(httpd.__exit__.call_args.args[0], KeyboardInterrupt)
+
+    def test_failed_bind_does_not_announce_editor_url(self):
+        output = io.StringIO()
+        with mock.patch('http.server.ThreadingHTTPServer', side_effect=OSError('Address already in use')):
+            with redirect_stdout(output):
+                with self.assertRaisesRegex(OSError, 'Address already in use'):
+                    runpy.run_path(server.__file__, run_name='__main__')
+        self.assertEqual(output.getvalue(), '')
 
 
 class QuietHandler(server.Handler):

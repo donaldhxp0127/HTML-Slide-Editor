@@ -48,5 +48,6 @@ class Handler(SimpleHTTPRequestHandler):
             self.reply({'version':digest(data),'backup':str(backup.relative_to(ROOT))})
         except Exception as e: self.reply({'error':str(e)},400)
 if __name__=='__main__':
-    print('Slide Studio: http://127.0.0.1:8765',flush=True)
-    ThreadingHTTPServer(('127.0.0.1',8765),Handler).serve_forever()
+    with ThreadingHTTPServer(('127.0.0.1',8765),Handler) as httpd:
+        print('Slide Studio: http://127.0.0.1:8765',flush=True)
+        httpd.serve_forever()
