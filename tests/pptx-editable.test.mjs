@@ -63,6 +63,38 @@ test('written PPTX preserves negative, equal and positive layer order',async()=>
   assert.deepEqual(fills,['FFFFFF','FF0000','00FF00','FFFF00','0000FF']);
   assert.equal((xml.match(/<p:pic>/g)||[]).length,0);
 });
+test('written PPTX respects hidden ancestors and explicitly visible descendants',async()=>{
+  const {root,element}=fixture();
+  const child=()=>element('DIV',rect(120,120,120,80),{
+    visibility:'visible',backgroundColor:'rgb(0, 255, 0)',
+  });
+  const groups=[
+    // A child's visible style cannot override display:none or zero opacity.
+    element('DIV',rect(100,100,300,200),{display:'none'},[child()]),
+    element('DIV',rect(100,100,300,200),{opacity:'0'},[child()]),
+    // Visibility can be overridden by a child; the parent's red fill stays hidden.
+    element('DIV',rect(100,100,300,200),{
+      visibility:'hidden',backgroundColor:'rgb(255, 0, 0)',
+    },[
+      child(),
+      element('DIV',rect(260,120,120,80),{
+        visibility:'hidden',backgroundColor:'rgb(0, 0, 255)',
+      }),
+    ]),
+  ];
+  root.children=root.childNodes=groups;
+  for(const group of groups)group.parentElement=root;
+  const objects=await exporter.collect(root,{rasterize(){throw Error('Simple visible shapes must remain editable');}});
+  const pptx=new context.PptxGenJS();pptx.layout='LAYOUT_WIDE';
+  exporter.addObjects(pptx.addSlide(),objects,pptx);
+  const zip=await context.JSZip.loadAsync(await pptx.write({outputType:'uint8array'}));
+  const xml=await zip.file('ppt/slides/slide1.xml').async('string');
+  const shapes=[...xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)].map(match=>match[0]);
+  const fills=shapes.map(shape=>shape.match(/<a:solidFill><a:srgbClr val="([A-F0-9]+)"/)[1]);
+  assert.deepEqual(fills,['FFFFFF','00FF00']);
+  assert.equal((xml.match(/<p:pic>/g)||[]).length,0);
+});
+
 test('cancel interrupts collection before rendering any element',async()=>{
   const {root}=fixture();await assert.rejects(()=>exporter.collect(root,{check(){throw Error('EXPORT_CANCELLED');},rasterize(){throw Error('must not render');}}),/EXPORT_CANCELLED/);
 });
