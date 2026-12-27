@@ -198,6 +198,39 @@ test('missing nested stylesheets report the resolved path', async () => {
   );
 });
 
+test('linked stylesheets retain media conditions and resolve nested imports from their own directory', async () => {
+  const styles = [];
+  const links = [
+    {media: 'print', getAttribute: () => '../styles/print.css', replaceWith: style => styles.push(style)},
+    {media: 'screen', getAttribute: () => 'https://example.com/screen.css',
+      replaceWith() { assert.fail('Remote stylesheet links must stay external'); }},
+  ];
+  class DOMParser {
+    parseFromString() {
+      return {
+        querySelector: () => ({}),
+        querySelectorAll: selector => selector === 'link[rel="stylesheet"]' ? links : selector === 'style' ? styles : [],
+        createElement(tag) { assert.equal(tag, 'style'); return {textContent: '', media: ''}; },
+        documentElement: {outerHTML: '<html></html>'},
+      };
+    }
+  }
+  const files = Object.entries({
+    'deck/slides/index.html': '<section class="slide"></section>',
+    'deck/styles/print.css': '@import "nested/rules.css";\nh1 { color: black; }',
+    'deck/styles/nested/rules.css': '.slide { break-after: page; }',
+  }).map(([webkitRelativePath, content]) => ({
+    name: webkitRelativePath.split('/').at(-1), webkitRelativePath,
+    size: content.length, text: async () => content,
+  }));
+  const result = await importer({DOMParser, URL, crypto: webcrypto})(files);
+  assert.equal(result.path, '@import/slides/index.html');
+  assert.equal(styles.length, 1);
+  assert.equal(styles[0].media, 'print');
+  assert.equal(styles[0].textContent,
+    '/* Imported from styles/print.css */\n.slide { break-after: page; }\nh1 { color: black; }');
+});
+
 test('remote CSS imports remain external instead of requiring local files', async () => {
   const css = '@import "https://example.com/theme.css" print;';
   assert.equal(await importInlineStyle(css), css);
