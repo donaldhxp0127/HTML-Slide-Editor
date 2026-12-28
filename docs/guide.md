@@ -150,6 +150,16 @@ The source panel includes HTML syntax coloring, and its selection highlight stay
 
 ## Troubleshooting
 
+### Saving or exporting is blocked by unapplied source edits
+
+Typing in the source panel creates a draft that has not yet updated the canvas. Before choosing an action, copy any source text you want to keep into a separate text file; **Export HTML** is also blocked while this draft is pending.
+
+- **Apply source** replaces the canvas with the source draft and marks the document as unsaved. Check the result, then save and confirm the diff, or export HTML. Applying alone does not write to the original file or browser draft.
+- **Revert source** discards the pending source text and fills the panel from the current canvas, including its unsaved visual edits. It does not reload the last saved file or undo those canvas edits.
+- If applying reports that `.slide` elements are required, correct the draft to include a slide container, or copy the draft elsewhere before reverting. The rejected source remains in the panel so you can fix it.
+
+After resolving the draft, retry the blocked action. Refreshing the page is not needed and may discard work.
+
 ### The local editor cannot connect, or startup reports “Address already in use”
 
 These steps apply to the Python local browser edition:
