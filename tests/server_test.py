@@ -330,6 +330,32 @@ class LocalServerTest(unittest.TestCase):
         self.assertEqual(existing.read_bytes(), b'Unrelated existing file')
         self.assertEqual(list(server.ROOT.rglob('*.editor-tmp')), [existing])
 
+    def test_invalid_request_lengths_reject_before_reading_and_allow_retry(self):
+        name = 'slides/request-length.html'
+        file = self.write(name)
+        original = file.read_bytes()
+        # Send headers alone: rejected lengths must not wait for a request body.
+        for length in ['-1', 'not-a-number', '20000001']:
+            with self.subTest(length=length):
+                connection = http.client.HTTPConnection(*self.httpd.server_address, timeout=2)
+                try:
+                    connection.request('POST', '/api/save', headers={'Content-Length': length})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 400)
+                    self.assertIn('error', json.loads(response.read()))
+                finally:
+                    connection.close()
+                self.assertEqual(file.read_bytes(), original)
+                self.assertFalse((server.ROOT / '.slide-editor-backups').exists())
+                self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+        status, saved = self.request('/api/save', {
+            'path': name, 'version': server.digest(original),
+            'html': '<section class="slide">Saved after invalid requests</section>',
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual((server.ROOT / saved['backup']).read_bytes(), original)
+        self.assertIn('Saved after invalid requests', file.read_text(encoding='utf-8'))
+
     def test_invalid_save_content_does_not_create_backups(self):
         name = 'slides/deck.html'
         file = self.write(name)

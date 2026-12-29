@@ -23,6 +23,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.headers.get('Origin') not in (None,'http://127.0.0.1:8765','http://localhost:8765'): return self.reply({'error':'来源不允许'},403)
         try:
             size=int(self.headers.get('Content-Length',0))
+            if size<0: raise ValueError('无效的 Content-Length')
             if size>20000000: raise ValueError('文件过大')
             req=json.loads(self.rfile.read(size)); p=(ROOT/req['path']).resolve()
             if not valid_deck_path(p): raise ValueError('无效路径')
