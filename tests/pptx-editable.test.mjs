@@ -98,3 +98,25 @@ test('written PPTX respects hidden ancestors and explicitly visible descendants'
 test('cancel interrupts collection before rendering any element',async()=>{
   const {root}=fixture();await assert.rejects(()=>exporter.collect(root,{check(){throw Error('EXPORT_CANCELLED');},rasterize(){throw Error('must not render');}}),/EXPORT_CANCELLED/);
 });
+
+test('cancel during the final rasterization rejects instead of returning a partial export',{timeout:2000},async()=>{
+  const {root,element}=fixture();
+  const svg=element('SVG',rect(100,100,200,200));
+  root.children=root.childNodes=[svg];svg.parentElement=root;
+  let cancelled=false,started,finish;
+  const renderingStarted=new Promise(resolve=>{started=resolve;});
+  const renderedImage=new Promise(resolve=>{finish=resolve;});
+  const calls=[];
+  const collection=exporter.collect(root,{
+    check(){if(cancelled)throw Error('EXPORT_CANCELLED');},
+    rasterize(el,mode){calls.push([el.tagName,mode]);started();return renderedImage;},
+  });
+  await renderingStarted;
+  const rejected=assert.rejects(collection,/EXPORT_CANCELLED/);
+  cancelled=true;
+  // The renderer may finish after cancellation. There are no later elements
+  // whose pre-render check could otherwise hide a missing post-render check.
+  finish('data:image/png;base64,AA==');
+  await rejected;
+  assert.deepEqual(calls,[['SVG','subtree']]);
+});
