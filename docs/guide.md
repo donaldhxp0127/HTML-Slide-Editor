@@ -208,6 +208,16 @@ For the online editor, use **Import HTML / folder** to select the complete deck 
 
 Remote resources still require a network connection. If an image appears on the canvas but is missing from a PDF or PPTX export, check whether its server allows CORS access, or replace it with a local image and import the complete folder again.
 
+### PDF or PPTX export stalls, fails, or takes time to cancel
+
+Click **Cancel** in the export dialog, or press `Esc`, and wait for the dialog to close before retrying. Cancellation is checked between export stages; an image render, resource request or file-generation step already in progress may finish first. The progress bar counts completed pages, so it can pause while a complex page is being processed.
+
+After the dialog closes, preserve your current edits with **Export HTML** before refreshing or switching decks. PDF/PPTX export does not save those edits to the original file or browser draft.
+
+- **Resource-loading error:** check the image or font URL shown in the error, if any. Remote images must permit CORS access even if they display on the canvas. Use local resources in a complete folder import when appropriate, preserving relative paths.
+- **“Unable to load …” naming an export library:** the editor could not load a bundled file from `/slide-editor/vendor/`. For a self-hosted web edition, rebuild and serve the complete `web-dist/` output rather than copying only `index.html`.
+- **Rendering timeout or a repeatable failure on a complex deck:** try the built-in tutorial after preserving your work. If it exports successfully, test a copy of the affected deck with fewer pages, smaller images or simpler effects. Keep the original intact and include the format, error text and a minimal example when reporting the problem.
+
 ### Importing, adding an image, or saving reports a size limit
 
 These limits apply at different stages:
