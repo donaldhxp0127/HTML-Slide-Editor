@@ -1,5 +1,6 @@
 """Local-server regression tests; only Python's standard library is required."""
 import http.client
+import errno
 import importlib.util
 import io
 import json
@@ -286,6 +287,54 @@ class LocalServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(file.read_text(encoding='utf-8'), request['html'])
         self.assertEqual((server.ROOT / saved['backup']).read_bytes(), original)
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+
+    def test_partial_write_failure_preserves_original_and_allows_retry(self):
+        name = 'slides/partial-write.html'
+        file = self.write(name)
+        original = file.read_bytes()
+        status, loaded = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        request = {'path': name, 'version': loaded['version'],
+                   'html': '<section class="slide">Saved after disk space is available</section>'}
+        create_temporary_file = server.tempfile.NamedTemporaryFile
+        partial_writes = []
+
+        def failing_temporary_file(*args, **kwargs):
+            output = create_temporary_file(*args, **kwargs)
+            write = output.write
+
+            def partial_write(data):
+                write(data[:len(data) // 2])
+                output.flush()
+                partial_writes.append(Path(output.name).read_bytes())
+                raise OSError(errno.ENOSPC, 'Simulated disk full')
+
+            output.write = partial_write
+            return output
+
+        # Fail after real bytes reach the temporary file, before replacement.
+        with mock.patch.object(server.tempfile, 'NamedTemporaryFile', side_effect=failing_temporary_file):
+            status, rejected = self.request('/api/save', request)
+        self.assertEqual(status, 400)
+        self.assertIn('Simulated disk full', rejected['error'])
+        data = request['html'].encode('utf-8')
+        self.assertEqual(partial_writes, [data[:len(data) // 2]])
+        self.assertEqual(file.read_bytes(), original)
+        self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
+        backups = list((server.ROOT / '.slide-editor-backups').rglob(file.name))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), original)
+        status, reopened = self.request('/api/load', {'path': name})
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened, loaded)
+
+        status, saved = self.request('/api/save', request)
+        self.assertEqual(status, 200)
+        self.assertEqual(file.read_bytes(), data)
+        self.assertNotEqual(saved['version'], loaded['version'])
+        self.assertEqual((server.ROOT / saved['backup']).read_bytes(), original)
+        self.assertEqual(backups[0].read_bytes(), original)
         self.assertFalse(list(server.ROOT.rglob('*.editor-tmp')))
 
     def test_backup_directory_failure_preserves_original_and_allows_retry(self):
