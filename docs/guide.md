@@ -208,6 +208,14 @@ For the online editor, use **Import HTML / folder** to select the complete deck 
 
 Remote resources still require a network connection. If an image appears on the canvas but is missing from a PDF or PPTX export, check whether its server allows CORS access, or replace it with a local image and import the complete folder again.
 
+### Exported HTML does not turn pages like the editor's Present mode
+
+**Export HTML** saves the deck markup and restores its original script tags. It does not add Slide Studio's presentation controls or navigation script. The online editor's **Present** preview supplies its own navigation while disabling the deck's scripts, so a working preview does not verify the original deck's interactive behavior.
+
+Folder import embeds supported local styles and visual resources, but it does not bundle JavaScript files referenced by `<script src="…">` or files fetched by those scripts. For example, an exported deck containing `<script src="js/slides.js"></script>` still needs `slides.js` in a `js/` subfolder next to the exported HTML. Remote scripts and other remote resources still need connectivity.
+
+Keep the original deck folder and place a copy of the exported HTML alongside the original HTML, with a different filename, to check its own navigation before sharing. Include any script files and their dependencies that it still references. If the original deck has no navigation, import the export into the online editor and use **Present**, or share PDF/PPTX for use in a separate viewer. Do not assume that importing a folder makes every deck a standalone offline HTML file.
+
 ### PDF or PPTX export stalls, fails, or takes time to cancel
 
 Click **Cancel** in the export dialog, or press `Esc`, and wait for the dialog to close before retrying. Cancellation is checked between export stages; an image render, resource request or file-generation step already in progress may finish first. The progress bar counts completed pages, so it can pause while a complex page is being processed.
